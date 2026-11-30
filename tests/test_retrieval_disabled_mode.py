@@ -43,8 +43,20 @@ def _tool_map(runtime: ReviewRuntimeContext) -> dict[str, object]:
 
 
 def _invoke_tool(tool, runtime: ReviewRuntimeContext, payload: dict) -> dict:
-    ctx = SimpleNamespace(context=runtime, usage=_usage_stub(), tool_name=tool.name)
-    return _run(tool.on_invoke_tool(ctx, json.dumps(payload)))
+    raw_args = json.dumps(payload)
+    try:
+        from agents.tool_context import ToolContext
+
+        ctx = ToolContext(
+            context=runtime,
+            usage=_usage_stub(),
+            tool_name=tool.name,
+            tool_call_id='test-call-1',
+            tool_arguments=raw_args,
+        )
+    except Exception:
+        ctx = SimpleNamespace(context=runtime, usage=_usage_stub(), tool_name=tool.name)
+    return _run(tool.on_invoke_tool(ctx, raw_args))
 
 
 def _build_runtime(

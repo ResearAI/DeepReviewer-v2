@@ -86,12 +86,25 @@ def _collect_content_lines(
         bbox = _coerce_bbox(row.get('bbox'))
         per_page.setdefault(page_number, []).append(_ContentLine(page_number=page_number, text=text, bbox=bbox))
 
+        raw_pw = row.get('page_width')
+        raw_ph = row.get('page_height')
+        try:
+            if raw_pw is not None and raw_ph is not None:
+                pw_val = float(raw_pw)
+                ph_val = float(raw_ph)
+                if pw_val > 0 and ph_val > 0:
+                    prev_px, prev_py = page_refs.get(page_number, (0.0, 0.0))
+                    page_refs[page_number] = (max(prev_px, pw_val), max(prev_py, ph_val))
+        except (TypeError, ValueError):
+            pass
+
         if bbox is not None:
             prev_x, prev_y = max_xy.get(page_number, (100.0, 100.0))
             max_xy[page_number] = (max(prev_x, bbox[2]), max(prev_y, bbox[3]))
 
     for page_number, (mx, my) in max_xy.items():
-        page_refs[page_number] = (max(100.0, float(mx)), max(100.0, float(my)))
+        if page_number not in page_refs:
+            page_refs[page_number] = (max(100.0, float(mx)), max(100.0, float(my)))
 
     return per_page, page_refs
 

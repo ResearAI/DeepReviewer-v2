@@ -17,20 +17,71 @@ class MarkdownParseResult:
 
 
 def parse_pdf_locally(pdf_bytes: bytes) -> MarkdownParseResult:
+    try:
+        try:
+            import pymupdf as fitz  # type: ignore[import-not-found]
+        except ImportError:
+            import fitz  # type: ignore[import-not-found,no-redef]
+
+        doc = fitz.open(stream=pdf_bytes, filetype='pdf')
+        pages: list[str] = []
+        content_list: list[dict[str, Any]] = []
+        for page_idx, page in enumerate(doc):
+            page_w = float(page.rect.width or 100.0)
+            page_h = float(page.rect.height or 100.0)
+            page_lines: list[str] = []
+            text_dict = page.get_text('dict', sort=True)
+            for block in text_dict.get('blocks', []):
+                if block.get('type') != 0:
+                    continue
+                for line_obj in block.get('lines', []):
+                    spans = line_obj.get('spans', [])
+                    line_text = ''.join(str(sp.get('text') or '') for sp in spans).strip()
+                    if not line_text:
+                        continue
+                    bbox = line_obj.get('bbox')
+                    page_lines.append(line_text)
+                    row: dict[str, Any] = {
+                        'page_idx': page_idx,
+                        'type': 'text',
+                        'text': line_text,
+                        'page_width': page_w,
+                        'page_height': page_h,
+                    }
+                    if isinstance(bbox, (list, tuple)) and len(bbox) >= 4:
+                        row['bbox'] = [float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3])]
+                    content_list.append(row)
+            pages.append('\n'.join(page_lines).strip())
+        doc.close()
+        markdown_lines: list[str] = []
+        for index, page_text in enumerate(pages, start=1):
+            markdown_lines.append(f'## Page {index}')
+            markdown_lines.append('')
+            markdown_lines.append(page_text)
+            markdown_lines.append('')
+        return MarkdownParseResult(
+            markdown='\n'.join(markdown_lines).strip(),
+            pages=pages,
+            content_list=content_list,
+            provider='local_pymupdf',
+        )
+    except Exception:
+        pass
+
     reader = PdfReader(BytesIO(pdf_bytes))
-    pages: list[str] = []
+    pages = []
     for page in reader.pages:
         text = (page.extract_text() or '').strip()
         pages.append(text)
 
-    markdown_lines: list[str] = []
+    markdown_lines = []
     for index, page_text in enumerate(pages, start=1):
         markdown_lines.append(f'## Page {index}')
         markdown_lines.append('')
         markdown_lines.append(page_text)
         markdown_lines.append('')
 
-    content_list: list[dict[str, Any]] = []
+    content_list = []
     for page_idx, page_text in enumerate(pages):
         for line in page_text.splitlines():
             normalized = line.strip()
